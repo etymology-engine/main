@@ -13,6 +13,25 @@ An etymology research tool. Give it a word and it reports where the word comes f
 It works fully offline, using the Wiktionary-derived [etymology-db](https://github.com/droher/etymology-db) dataset,
 and is structured as an importable Python package.
 
+## Any English word
+
+The dataset only has entries for dictionary headwords ("run", not "running"). Any other English word is traced through
+the headwords it comes from, and the report explains how (its `resolution` note):
+
+| Kind | Example |
+|---|---|
+| Inflections, including irregular ones | running → run, geese → goose, brought → bring, happier → happy |
+| British/American spelling | colour → color, realised → realize |
+| Punctuation, accents, spacing | e-mail → email, naïve → naive, rock'n'roll → rock and roll |
+| Contractions | they're → they + are, o'clock → of the clock |
+| Prefixes and suffixes | overthinking → overthink, rewritten → re- + write |
+| Compounds | readline → read + line |
+| Words with no entry of their own | previous: shows the words that came from it (previously, previousness) |
+| Same spelling in other languages | sushi: the history most languages agree on (borrowed from Japanese 寿司) |
+| Misspellings | recieve → "Did you mean: receive?" |
+
+Analyses into parts are inferred, not recorded in the dataset, and are worded that way ("looks like it is built from").
+
 ## Setup
 
 Put `etymology.csv` (or the gzipped `etymology.csv.gz` download) in the `data/` folder. That's all: the file is never
@@ -30,6 +49,10 @@ researcher = EtymologyResearcher()
 # Languages the word appears in
 researcher.languages("night")
 # -> ["English", "Italian", "Portuguese"]
+
+# Close English words, for misspellings
+researcher.suggest("recieve")
+# -> ["receive", "relieve", ...]
 
 # Chain of languages the word came through
 researcher.lineage("night")

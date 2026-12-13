@@ -103,6 +103,14 @@
     font-size: clamp(54px, 10vw, 120px); letter-spacing: -.01em; word-break: break-word;
     text-shadow: 0 6px 40px rgba(233,169,75,.15);
   }
+  .note {
+    display: flex; flex-direction: column; gap: 4px; max-width: 760px; margin: 18px 0 4px;
+    padding: 12px 16px; border-left: 3px solid var(--amber); background: rgba(233,169,75,.07);
+    border-radius: 0 10px 10px 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; color: var(--ink-dim);
+  }
+  .note b { font-family: var(--sans); font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--amber); font-weight: 600; }
+  .note .dym { font-style: italic; }
+  .note .dym button { background: none; border: 0; padding: 0; color: var(--amber); cursor: pointer; font: inherit; text-decoration: underline dotted; }
   .langs { display: flex; gap: 6px; flex-wrap: wrap; margin: 18px 0 6px; }
   .lang-tab {
     border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 5px 13px;
@@ -359,28 +367,45 @@
     if (id !== requestId) return; // a newer search started
     if (!data.report) {
       renderRecent(EXAMPLES);
+      const close = data.suggestions || [];
       show(el("div", { class: "panel" },
         el("h2", {}, `Nothing beneath “${word}”`),
-        el("p", {}, "This word isn't in the etymology dataset. Check the spelling, try the dictionary form (run instead of running), or try one of these:"),
+        el("p", {}, close.length
+          ? "Strata couldn't find this word or work it out from its parts. Did you mean:"
+          : "Strata couldn't find this word or work it out from its parts. Check the spelling, or try one of these:"),
         el("div", { class: "chips", style: "justify-content:center;margin-top:18px" },
-          EXAMPLES.slice(0, 5).map((w) => el("button", { class: "chip", type: "button", onclick: () => go(w) }, w)))
+          (close.length ? close : EXAMPLES.slice(0, 5)).map((w) => el("button", { class: "chip", type: "button", onclick: () => go(w) }, w)))
       ));
       return;
     }
-    remember(data.report.word, data.language);
+    remember(data.word, data.language);
     renderRecent(EXAMPLES);
     renderReport(data);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function renderReport({ report: r, languages, language }) {
+  const KIND_LABEL = {
+    inflection: "Word form", spelling: "Spelling variant", normalized: "Listed spelling",
+    contraction: "Contraction", derivation: "Built from parts", compound: "Compound word",
+    reference: "Known through its descendants", "other-language": "No English entry",
+  };
+
+  function renderReport({ report: r, languages, language, word: query }) {
     // --- hero
+    const res = r.resolution;
+    const note = res && res.note ? el("div", { class: "note" },
+      el("b", {}, KIND_LABEL[res.kind] || "Note"),
+      el("span", {}, res.note),
+      r.suggestions && r.suggestions.length ? el("span", { class: "dym" }, "Did you mean ",
+        r.suggestions.flatMap((s, i) => [i ? ", " : "", el("button", { type: "button", onclick: () => go(s) }, s)]), "?") : null
+    ) : null;
     const hero = el("section", { class: "hero" },
       el("div", { class: "kicker" }, language),
       el("h1", {}, r.word),
+      note,
       languages.length > 1 ? el("div", { class: "langs" },
         el("span", { class: "muted", style: "align-self:center;margin-right:6px" }, `Also found in ${languages.length - 1} other language${languages.length > 2 ? "s" : ""}:`),
-        languages.map((l) => el("button", { class: "lang-tab" + (l === language ? " on" : ""), type: "button", onclick: () => go(r.word, l) }, l))
+        languages.map((l) => el("button", { class: "lang-tab" + (l === language ? " on" : ""), type: "button", onclick: () => go(query, l) }, l))
       ) : null
     );
 
@@ -420,7 +445,7 @@
     else if (r.reference_only) dig.append(el("div", { class: "no-depth" },
       r.word.startsWith("*")
         ? "The asterisk means this is a reconstructed form: no one ever wrote it down. Linguists rebuilt it by comparing the words that descended from it, listed under “What it became”."
-        : "This word has no entry of its own in the dataset. It is known here only as the ancestor of the words listed under “What it became”."));
+        : "The dataset has no record of where this word came from. It only appears as the source of the words listed under “What it became”."));
     else dig.append(el("div", { class: "no-depth" }, "No older layers are recorded for this word. It may have been coined in this language, or its history isn't in the dataset."));
     if (r.roots.length) {
       dig.append(el("div", { class: "bedrock", style: `animation-delay:${order * 110 + 120}ms;z-index:${++order};clip-path:${jagged()}` },

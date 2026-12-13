@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import textwrap
 from typing import Dict
 
 
@@ -13,6 +14,11 @@ def _fmt(label) -> str:
 def format_report(report: Dict) -> str:
     """Return a report from EtymologyResearcher.research() as readable text."""
     out = ["=" * 70, f"  {report['word']}  —  {report['language']}", "=" * 70]
+    note = (report.get("resolution") or {}).get("note")
+    if note:
+        out += ["", textwrap.fill(note, width=70, initial_indent="  ", subsequent_indent="  ")]
+    if report.get("suggestions"):
+        out.append("  Did you mean: " + ", ".join(report["suggestions"]) + "?")
 
     out.append("\nAncestry (most recent → oldest):")
     if report["ancestry"]:

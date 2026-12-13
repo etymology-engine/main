@@ -167,8 +167,27 @@ def prepare_database(on_progress: ProgressCallback = None) -> Path:
         build_database(csv_path, db_path, on_progress)
     conn = sqlite3.connect(db_path)
     try:
-        # Databases built by earlier versions of this tool lack this index.
+        # Databases built by earlier versions of this tool lack these.
         conn.execute("CREATE INDEX IF NOT EXISTS idx_related_term ON etym(related_term)")
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(english_terms)")]
+        if "weight" not in cols:
+            # Every English headword, for resolving inflections and the like,
+            # with how many etymology rows it has (a rough measure of how
+            # well documented, and so how common, the word is).
+            conn.execute("DROP TABLE IF EXISTS english_terms")
+            conn.execute("CREATE TABLE english_terms AS "
+                         "SELECT term, COUNT(*) AS weight FROM etym "
+                         "WHERE lang = 'English' GROUP BY term")
+            conn.commit()
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'english_affixes'").fetchone():
+            # How many English words each English prefix/suffix helps form,
+            # so only productive affixes are used to analyse unknown words.
+            conn.execute("CREATE TABLE english_affixes AS "
+                         "SELECT related_term AS affix, COUNT(DISTINCT term_id) AS uses FROM etym "
+                         "WHERE lang = 'English' AND related_lang = 'English' "
+                         "AND (related_term LIKE '-%' OR related_term LIKE '%-') "
+                         "GROUP BY related_term")
+            conn.commit()
     finally:
         conn.close()
     return db_path

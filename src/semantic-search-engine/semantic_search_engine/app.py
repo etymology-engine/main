@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
-from .researcher import EtymologyResearcher
+from .researcher import EtymologyResearcher, best_report
 
 _UI_FILE = Path(os.path.dirname(os.path.abspath(__file__))) / "ui" / "index.html"
 _PREFERRED_PORTS = (8765, 8766, 8767, 0)  # 0 = any free port
@@ -67,12 +67,19 @@ def _status() -> dict:
 def _lookup(word: str, language: Optional[str]) -> dict:
     languages = _researcher.languages(word)
     if not languages:
-        return {"word": word, "languages": [], "report": None}
-    if not language or language not in languages:
-        language = "English" if "English" in languages else languages[0]
-    reports = _researcher.research(word, language)
-    return {"word": word, "languages": languages, "language": language,
-            "report": reports[0] if reports else None}
+        return {"word": word, "languages": [], "report": None,
+                "suggestions": _researcher.suggest(word)}
+    if language in languages:
+        reports = _researcher.research(word, language)
+    else:
+        # No language chosen: English if possible, otherwise the language
+        # where the word has the deepest recorded history.
+        reports = _researcher.research(word)
+    report = best_report(reports) if reports else None
+    return {"word": word, "languages": languages,
+            "language": report["language"] if report else language,
+            "report": report,
+            "suggestions": [] if report else _researcher.suggest(word)}
 
 
 # --------------------------------------------------------------------------

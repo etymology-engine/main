@@ -1,7 +1,7 @@
 import sys
 
 from .report import print_report
-from .researcher import EtymologyResearcher, prompt_and_research
+from .researcher import EtymologyResearcher, best_report, prompt_and_research
 
 
 def main() -> None:
@@ -34,8 +34,12 @@ def main() -> None:
     if not reports:
         where = f" in {language}" if language else ""
         print(f"No etymology data found for '{word}'{where}.")
+        suggestions = researcher.suggest(word)
+        if suggestions:
+            print("Did you mean: " + ", ".join(suggestions) + "?")
         sys.exit(1)
-    for report in reports:
+    best = best_report(reports)
+    for report in [best] + [r for r in reports if r is not best]:
         print_report(report)
 
 

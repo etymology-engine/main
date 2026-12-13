@@ -257,9 +257,106 @@ def build_report(conn: sqlite3.Connection, term_id: str, lang: str, word: str) -
     }
 
 
+def english_entry_id(conn: sqlite3.Connection, headword: str) -> str | None:
+    row = conn.execute(
+        "SELECT term_id FROM etym WHERE term_lc = ? AND term = ? AND lang = 'English' LIMIT 1",
+        (headword.lower(), headword),
+    ).fetchone()
+    return row[0] if row else None
+
+
+_PART_RELATION = {
+    "prefix": "prefix", "suffix": "suffix", "base": "base word", "part": "part",
+}
+_FORM_RELATION = {
+    "spelling variant": "spelling variant of",
+}
+
+
+def build_resolved_report(conn: sqlite3.Connection, resolution, query: str) -> dict | None:
+    """Report for an English word matched through english.EnglishResolver.
+
+    One headword (inflection, spelling variant): the headword's report, with a
+    "form of" layer on top. Several (derivation, compound, contraction): one
+    ancestry branch per part.
+    """
+    info = {"kind": resolution.kind, "note": resolution.note, "parts": resolution.parts}
+
+    if len(resolution.parts) == 1:
+        head = resolution.parts[0]
+        tid = english_entry_id(conn, head)
+        if not tid:
+            return None
+        report = build_report(conn, tid, "English", head)
+        if resolution.kind in ("inflection", "spelling"):
+            label = resolution.labels[0] if resolution.labels else ""
+            report["ancestry"] = [{
+                "relation": _FORM_RELATION.get(label, "form of"),
+                "lang": "English", "term": head, "parents": report["ancestry"],
+            }]
+            report["word"] = query
+        if resolution.kind != "exact":
+            report["resolution"] = info
+        return report
+
+    # Relatives and descendants of the parts are left out on purpose: cousins
+    # of "happy" are not cousins of "unhappiness".
+    branches, langs, roots = [], [], []
+    for part, role in zip(resolution.parts, resolution.labels or ["part"] * len(resolution.parts)):
+        tid = english_entry_id(conn, part)
+        if not tid:
+            continue
+        sub = build_report(conn, tid, "English", part)
+        branches.append({
+            "relation": _PART_RELATION.get(role, "part"),
+            "lang": "English", "term": part, "parents": sub["ancestry"],
+        })
+        langs += [l for l in sub["source_languages"] if l not in langs]
+        roots += [r for r in sub["roots"] if r not in roots]
+    if not branches:
+        return None
+    return {
+        "word": query,
+        "language": "English",
+        "ancestry": branches,
+        "source_languages": langs,
+        "roots": roots,
+        "morphology": {"formed from parts": [("English", p) for p in resolution.parts]},
+        "related": {},
+        "descendants": [],
+        "reference_only": False,
+        "resolution": info,
+    }
+
+
+def tree_depth(nodes: list) -> int:
+    return 1 + max((tree_depth(n["parents"]) for n in nodes), default=0) if nodes else 0
+
+
+# Relations by which a word is built from another (repackage <- package).
+_BUILT_FROM_RELS = (
+    "has_prefix_with_root", "has_suffix_with_root", "has_affix", "has_confix",
+    "compound_of", "blend_of", "back-formation_from", "clipping_of",
+)
+
+
+def built_from(conn: sqlite3.Connection, term_id: str, limit: int = 60) -> list[dict]:
+    """Words that were formed from this one (prefixed, suffixed, compounded)."""
+    marks = ",".join("?" * len(_BUILT_FROM_RELS))
+    rows = conn.execute(
+        f"""SELECT DISTINCT lang, term, reltype FROM etym
+            WHERE related_term_id = ? AND reltype IN ({marks}) AND term NOT LIKE '-%' AND term NOT LIKE '%-'
+            ORDER BY lang != 'English', lang, term LIMIT ?""",
+        (term_id, *_BUILT_FROM_RELS, limit),
+    ).fetchall()
+    return [{"lang": r["lang"], "term": r["term"], "reltype": "built from it"} for r in rows]
+
+
 def build_reference_report(conn: sqlite3.Connection, term_id: str, lang: str, word: str) -> dict | None:
-    """Report for a word known only as an ancestor: what it became."""
+    """Report for a word known only through other words: what came from it."""
     desc = descendants(conn, term_id, limit=MAX_REF_DESCENDANTS)
+    seen = {(d["lang"], d["term"]) for d in desc}
+    desc += [d for d in built_from(conn, term_id) if (d["lang"], d["term"]) not in seen]
     if not desc:
         return None
     return {
