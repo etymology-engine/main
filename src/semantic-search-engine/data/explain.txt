@@ -1,0 +1,5 @@
+https://github.com/droher/etymology-db
+
+1. get the release from this repository
+2. place it in this folder
+3. call it etymology.csv
