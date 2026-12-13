@@ -1,3 +1,7 @@
+> [!NOTE]
+> **AI Disclosure:** Parts of this codebase and documentation were generated or assisted by AI tools and reviewed by a human maintainer.
+
+
 # Etymology Engine
 
 Detect the language of a text, trace its etymology, and get an LLM verdict on where the word originates from.
