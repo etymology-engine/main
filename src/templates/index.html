@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Etymology Engine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f4f6f8;
+      color: #1a1a2e;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 800px; width: 100%; }
+    h1 { text-align: center; margin-bottom: 0.25rem; color: #16213e; }
+    .subtitle { text-align: center; color: #666; margin-bottom: 2rem; }
+
+    /* Status / progress */
+    #status {
+      background: #fff;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 1rem;
+      margin-bottom: 1.5rem;
+      display: none;
+    }
+    #status .msg { margin-bottom: 0.5rem; font-weight: 500; }
+    .progress-bar {
+      height: 12px;
+      background: #e9ecef;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #4caf50;
+      transition: width 0.3s ease;
+    }
+    .progress-label { font-size: 0.85rem; color: #555; margin-top: 0.4rem; }
+
+    /* Form */
+    .form-row { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
+    #text-input {
+      flex: 1;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+    #analyze-btn {
+      padding: 0.75rem 1.5rem;
+      font-size: 1rem;
+      background: #16213e;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    #analyze-btn:disabled { background: #aaa; cursor: not-allowed; }
+
+    /* Results */
+    .card {
+      background: #fff;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .card h2 { font-size: 1.1rem; margin-bottom: 0.75rem; color: #16213e; }
+    .card h3 { font-size: 0.95rem; margin: 0.75rem 0 0.35rem; color: #333; }
+    .lang-bar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; }
+    .lang-bar .lang { width: 60px; font-weight: 600; }
+    .lang-bar .bar { flex: 1; height: 10px; background: #e9ecef; border-radius: 5px; overflow: hidden; }
+    .lang-bar .bar-fill { height: 100%; background: #4caf50; }
+    .lang-bar .pct { width: 50px; text-align: right; color: #555; font-size: 0.85rem; }
+    .verdict { background: #eef7ee; border-left: 4px solid #4caf50; padding: 0.75rem 1rem; border-radius: 4px; }
+    .verdict .origin { font-size: 1.05rem; margin-bottom: 0.5rem; }
+    .verdict .meta { color: #555; font-size: 0.9rem; }
+    .verdict .reasoning { margin-top: 0.5rem; color: #333; }
+    .ancestry { list-style: none; padding-left: 0; }
+    .ancestry li { padding: 0.2rem 0; }
+    .ancestry li .rel { color: #888; }
+    .ancestry li .term { font-weight: 600; }
+    .ancestry li .lang { color: #4caf50; }
+    .empty { color: #888; font-style: italic; }
+    .error { color: #c0392b; }
+    #loading { display: none; text-align: center; color: #666; margin: 1rem 0; }
+    .spinner {
+      display: inline-block;
+      width: 20px; height: 20px;
+      border: 3px solid #ccc;
+      border-top-color: #16213e;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+      margin-right: 0.5rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Etymology Engine</h1>
+    <p class="subtitle">Detect a language, trace its etymology, and get an LLM verdict</p>
+
+    <div id="status">
+      <div class="msg" id="status-msg">Starting…</div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="progress-label" id="progress-label"></div>
+    </div>
+
+    <div class="form-row">
+      <input type="text" id="text-input" placeholder="Enter a word, e.g. bonjour" autocomplete="off">
+      <button id="analyze-btn" disabled>Analyze</button>
+    </div>
+
+    <div id="loading"><span class="spinner"></span>Analyzing…</div>
+    <div id="results"></div>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const statusMsg = document.getElementById('status-msg');
+    const progressFill = document.getElementById('progress-fill');
+    const progressLabel = document.getElementById('progress-label');
+    const input = document.getElementById('text-input');
+    const btn = document.getElementById('analyze-btn');
+    const loading = document.getElementById('loading');
+    const results = document.getElementById('results');
+
+    // Poll the build status until ready.
+    function pollStatus() {
+      fetch('/api/status')
+        .then(r => r.json())
+        .then(s => {
+          statusEl.style.display = 'block';
+          if (s.status === 'ready') {
+            statusEl.style.display = 'none';
+            btn.disabled = false;
+            input.focus();
+          } else if (s.status === 'building') {
+            statusMsg.textContent = 'Building the etymology database (first launch only)…';
+            progressFill.style.width = (s.percent || 0) + '%';
+            progressLabel.textContent = s.percent + '% (' + (s.rows || 0).toLocaleString() + ' rows)';
+            setTimeout(pollStatus, 500);
+          } else if (s.status === 'missing') {
+            statusMsg.textContent = 'Error: ' + (s.message || 'etymology.csv not found.');
+            statusEl.classList.add('error');
+          } else if (s.status === 'error') {
+            statusMsg.textContent = 'Error: ' + (s.message || 'unknown error.');
+            statusEl.classList.add('error');
+          } else {
+            statusMsg.textContent = 'Starting…';
+            setTimeout(pollStatus, 500);
+          }
+        })
+        .catch(() => setTimeout(pollStatus, 1000));
+    }
+
+    function analyze() {
+      const text = input.value.trim();
+      if (!text) return;
+      btn.disabled = true;
+      loading.style.display = 'block';
+      results.innerHTML = '';
+
+      fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      })
+        .then(r => r.json())
+        .then(data => {
+          loading.style.display = 'none';
+          btn.disabled = false;
+          if (data.error) {
+            results.innerHTML = '<div class="card error">' + data.error + '</div>';
+            return;
+          }
+          render(data);
+        })
+        .catch(err => {
+          loading.style.display = 'none';
+          btn.disabled = false;
+          results.innerHTML = '<div class="card error">Request failed: ' + err + '</div>';
+        });
+    }
+
+    function render(data) {
+      let html = '';
+
+      // Detection
+      html += '<div class="card"><h2>Language Detection</h2>';
+      const dist = data.detection.distribution;
+      const sorted = Object.entries(dist).sort((a, b) => b[1] - a[1]);
+      for (const [code, prob] of sorted.slice(0, 8)) {
+        const pct = Math.round(prob * 100);
+        html += '<div class="lang-bar"><span class="lang">' + code + '</span>' +
+                '<div class="bar"><div class="bar-fill" style="width:' + pct + '%"></div></div>' +
+                '<span class="pct">' + pct + '%</span></div>';
+      }
+      html += '</div>';
+
+      // Etymology
+      html += '<div class="card"><h2>Etymology</h2>';
+      if (data.etymology && data.etymology.length) {
+        for (const report of data.etymology) {
+          html += '<h3>' + report.word + ' — ' + report.language + '</h3>';
+          if (report.source_languages && report.source_languages.length) {
+            html += '<p><strong>Lineage:</strong> ' +
+                    [report.language, ...report.source_languages].join(' → ') + '</p>';
+          }
+          if (report.roots && report.roots.length) {
+            html += '<p><strong>Roots:</strong> ' +
+                    report.roots.map(r => r[0] + ' (' + r[1] + ')').join(', ') + '</p>';
+          }
+          if (report.ancestry && report.ancestry.length) {
+            html += '<ul class="ancestry">' + renderAncestry(report.ancestry) + '</ul>';
+          } else if (report.reference_only) {
+            html += '<p class="empty">(known only as the ancestor of the words below)</p>';
+          } else {
+            html += '<p class="empty">(no recorded ancestry)</p>';
+          }
+        }
+      } else {
+        html += '<p class="empty">No etymology data found for this word.</p>';
+      }
+      html += '</div>';
+
+      // LLM verdict
+      const v = data.llm_verdict || {};
+      html += '<div class="card"><h2>LLM Verdict</h2>';
+      if (v.raw) {
+        html += '<div class="verdict"><p>' + v.raw + '</p></div>';
+      } else {
+        html += '<div class="verdict">';
+        html += '<div class="origin"><strong>' + (v.language || 'Unknown') + '</strong>' +
+                (v.confidence != null ? ' — ' + Math.round(v.confidence * 100) + '% confidence' : '') + '</div>';
+        if (v.origin) html += '<p>' + v.origin + '</p>';
+        if (v.source_languages && v.source_languages.length) {
+          html += '<p class="meta"><strong>Source languages:</strong> ' + v.source_languages.join(', ') + '</p>';
+        }
+        if (v.reasoning) html += '<p class="reasoning"><em>' + v.reasoning + '</em></p>';
+        html += '</div>';
+      }
+      html += '</div>';
+
+      results.innerHTML = html;
+    }
+
+    function renderAncestry(nodes) {
+      let html = '';
+      for (const node of nodes) {
+        html += '<li><span class="rel">' + node.relation + '</span> ' +
+                '<span class="term">' + node.term + '</span> ' +
+                '<span class="lang">[' + node.lang + ']</span></li>';
+        if (node.parents && node.parents.length) {
+          html += renderAncestry(node.parents);
+        }
+      }
+      return html;
+    }
+
+    btn.addEventListener('click', analyze);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
+
+    pollStatus();
+  </script>
+</body>
+</html>

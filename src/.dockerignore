@@ -1,0 +1,22 @@
+# Exclude the built database (it's rebuilt on first launch in the container).
+**/*.db
+**/*.db.tmp
+
+# Exclude the .env (API key) — it's passed at runtime, not baked into the image.
+**/.env
+
+# NOTE: etymology.csv is intentionally NOT excluded — the Dockerfile copies
+# it in explicitly so the database can be built on first launch.
+
+# Python caches and build artifacts.
+__pycache__/
+*.pyc
+*.pyo
+
+# Git and editor files.
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# The .env.example is fine to include (no secrets).

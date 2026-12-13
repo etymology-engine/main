@@ -1,0 +1,17 @@
+services:
+  etymology-engine:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      # Read from the .env file in this folder (gitignored).
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+    volumes:
+      # The etymology database is built on first launch and stored here,
+      # so it is NOT rebuilt every time the container starts.
+      - etymology-data:/app/semantic-search-engine/data
+
+volumes:
+  etymology-data:
