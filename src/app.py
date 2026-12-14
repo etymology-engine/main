@@ -49,6 +49,7 @@ def _prepare() -> None:
     def progress(rows: int) -> None:
         with _state_lock:
             _state.update(status="building", rows=rows)
+            
 
     try:
         _engine = EtymologyEngine(on_progress=progress)
@@ -61,7 +62,7 @@ def _prepare() -> None:
         with _state_lock:
             _state.update(status="error", message=f"{type(e).__name__}: {e}")
 
-
+# this is a function :)
 def _status() -> dict:
     with _state_lock:
         s = dict(_state)

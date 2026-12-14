@@ -4,7 +4,6 @@ from typing import Dict
 
 import torch
 from transformers import AutoTokenizer
-
 from .model import LanguageModel
 
 # Paths are resolved relative to this package so the module works

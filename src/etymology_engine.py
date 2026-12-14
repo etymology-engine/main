@@ -22,7 +22,6 @@ import json
 import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -46,6 +45,8 @@ from semantic_search_engine import EtymologyResearcher  # noqa: E402
 # Language code mapping: the detector returns ISO 639-1 codes, while the
 # etymology database uses full language names.
 # --------------------------------------------------------------------------
+
+# all 16 languages that our Etymology engine can recognize
 
 ISO_TO_LANG_NAME = {
     "ca": "Catalan",
@@ -209,7 +210,7 @@ class EtymologyEngine:
         if not reports:
             reports = self.research(word)
 
-        # Step 3: ask the LLM.
+        # Step 3: ask the LLM, the LLM takes the text and the distribution and compares it with the reports to generate a verdict.
         verdict = self.ask_llm(text, distribution, reports)
 
         return {
@@ -225,7 +226,7 @@ class EtymologyEngine:
 
 
 # --------------------------------------------------------------------------
-# Helpers
+# Helpers, all the helper functions used below
 # --------------------------------------------------------------------------
 
 def _flatten_ancestry(nodes: List[Dict], depth: int = 0) -> List[str]:

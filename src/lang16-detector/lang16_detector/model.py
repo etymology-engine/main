@@ -4,8 +4,6 @@ import torch.nn as nn
 class LanguageModel(nn.Module):
     def __init__(self):
         '''Defines model architecture
-
-
         '''
         super().__init__()
         self.embedding = nn.Embedding(120000, 15)
